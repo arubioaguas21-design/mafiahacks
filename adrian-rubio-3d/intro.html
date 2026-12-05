@@ -1,0 +1,223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADRIAN RUBIO — Intro</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;900&display=block" rel="stylesheet">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}canvas{display:block;width:100%;height:100%}</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<script>
+{
+/* Kinetic-type DJ intro, 15 s, deterministic. window.step() draws the next 30 fps frame. */
+const FPS = 30, DUR = 15, BEAT = 60/128;
+const cv = document.getElementById('c'), W = cv.width = innerWidth, H = cv.height = innerHeight; let g = cv.getContext('2d');
+const V = H > W, S = Math.min(W, H)/1080;
+const BLUE = '#0f3bff', DEEP = '#00135c', PURP = '#6d28ff', VIO = '#8b5cf6', PINK = '#e040fb';
+let seed = 11; const rnd = () => (seed = (seed*16807) % 2147483647)/2147483647;
+const clamp = x => x < 0 ? 0 : x > 1 ? 1 : x;
+const outExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10*clamp(x));
+const inOut = x => (x = clamp(x), x < .5 ? 4*x*x*x : 1 - Math.pow(-2*x + 2, 3)/2);
+const F = (w, s) => `${w} ${s}px Unbounded, "Arial Black", sans-serif`;
+
+function fitSize(txt, maxW, w, start){ let s = start; g.font = F(w, s); const m = g.measureText(txt).width; return s*Math.min(1, maxW/m); }
+/* stacked name ADRIAN / RUBIO, centred at x,y, total width ~ wid */
+function nameStack(x, y, wid, fill, opt = {}){
+  const s = fitSize('ADRIAN', wid, 900, 400);
+  g.save(); g.translate(x, y); if (opt.scale) g.scale(opt.scale, opt.scale);
+  g.font = F(900, s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fill;
+  if (opt.glow){ g.shadowColor = opt.glow; g.shadowBlur = 40*S; }
+  g.fillText('ADRIAN', 0, -s*.5); g.fillText('RUBIO', 0, s*.5);
+  g.restore(); return s;
+}
+function nameLine(x, y, wid, fill){
+  const s = fitSize('ADRIAN RUBIO', wid, 900, 300);
+  g.font = F(900, s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fill; g.fillText('ADRIAN RUBIO', x, y); return s;
+}
+const nameW = V ? W*.86 : W*.62;
+
+/* sprites */
+function sprite(r, col, hard){
+  const c = document.createElement('canvas'); c.width = c.height = r*2; const x = c.getContext('2d');
+  const gr = x.createRadialGradient(r, r, 0, r, r, r);
+  gr.addColorStop(0, col); gr.addColorStop(hard ? .35 : .15, col); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gr; x.fillRect(0, 0, r*2, r*2); return c;
+}
+const dotBlue = sprite(32, 'rgba(90,170,255,1)', true), dotPurp = sprite(32, 'rgba(160,110,255,1)', true);
+const orb = sprite(128, 'rgba(120,60,255,.9)', false), smoke = sprite(256, 'rgba(60,140,255,.35)', false), smokeW = sprite(256, 'rgba(200,225,255,.25)', false);
+const smokes = Array.from({length: 26}, () => ({x: rnd(), y: rnd(), r: .4 + rnd()*.9, vx: (rnd() - .5)*.04, w: rnd() < .3}));
+const parts = Array.from({length: 420}, () => ({a: rnd()*6.283, d: rnd(), z: rnd(), s: .3 + rnd()*1.4}));
+const nodes = Array.from({length: 70}, () => ({x: rnd(), y: rnd(), vx: (rnd() - .5)*.03, vy: (rnd() - .5)*.03, r: 2 + rnd()*5}));
+const orbs = Array.from({length: 12}, () => ({x: rnd(), y: rnd(), r: .08 + rnd()*.16, p: rnd()*6}));
+
+function drawSmoke(t, alpha){
+  g.save(); g.globalAlpha = alpha; g.globalCompositeOperation = 'lighter';
+  for (const s of smokes){ const r = s.r*Math.max(W, H)*.45, x = ((s.x + s.vx*t) % 1.2 - .1)*W, y = s.y*H;
+    g.drawImage(s.w ? smokeW : smoke, x - r, y - r, r*2, r*2); }
+  g.restore();
+}
+function marks(t, col){
+  g.save(); g.strokeStyle = col; g.lineWidth = 3*S; const m = 9*S;
+  const pts = [[.12, .78, '+'], [.86, .2, '×'], [.78, .82, '+'], [.2, .24, '×']];
+  pts.forEach(([x, y, k], i) => { if (Math.floor(t*6 + i) % 4 === 0) return; const X = x*W, Y = y*H; g.beginPath();
+    if (k === '+'){ g.moveTo(X - m, Y); g.lineTo(X + m, Y); g.moveTo(X, Y - m); g.lineTo(X, Y + m); }
+    else { g.moveTo(X - m, Y - m); g.lineTo(X + m, Y + m); g.moveTo(X + m, Y - m); g.lineTo(X - m, Y + m); }
+    g.stroke(); });
+  g.restore();
+}
+function frameRect(p, w, h, col){
+  g.save(); g.strokeStyle = col; g.lineWidth = 2*S; const L = 2*(w + h);
+  g.setLineDash([L*clamp(p), L]); g.strokeRect(W/2 - w/2, H/2 - h/2, w, h); g.restore();
+}
+
+/* ---------- scenes (local time u) ---------- */
+function s1(u){ // blue: giant cropped name sliding, white ribbons
+  const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, BLUE); gr.addColorStop(1, DEEP);
+  g.fillStyle = gr; g.fillRect(0, 0, W, H); drawSmoke(u + 3, .6);
+  const big = V ? H*.26 : H*.62;
+  g.font = F(900, big); g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.textAlign = 'left';
+  const k = outExpo(u/1.1), drift = u*W*.05;
+  g.fillText('ADRIAN', W*(1.05 - k*1.0) - drift, V ? H*.38 : H*.3);
+  g.textAlign = 'right'; g.fillText('RUBIO', W*(-.05 + k*1.0) + drift, V ? H*.62 : H*.78);
+  g.save(); g.strokeStyle = '#fff'; g.lineCap = 'round';
+  [[18, 0], [7, .15], [3, .3]].forEach(([lw, d], i) => {
+    g.lineWidth = lw*S; const p = clamp((u - d)/.9); const L = 4000*S;
+    g.setLineDash([L*p, L]); g.beginPath();
+    g.moveTo(-W*.1, H*(.9 - i*.1)); g.bezierCurveTo(W*.3, H*(.2 + i*.1), W*.6, H*1.1, W*1.1, H*(.1 + i*.15)); g.stroke(); });
+  g.lineWidth = 2*S; g.setLineDash([]); g.beginPath(); g.arc(W*.5, H*.5, Math.min(W, H)*.3*outExpo(u/1.4), 0, 6.283); g.stroke();
+  g.restore();
+}
+function s2(u){ // black + blue bokeh, name settles, frame + marks
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const p of parts){ const z = (p.z + u*.25) % 1, d = (.05 + p.d)*Math.max(W, H)*.7*(.4 + z*1.2);
+    const x = W/2 + Math.cos(p.a)*d, y = H/2 + Math.sin(p.a)*d, r = p.s*(3 + z*14)*S; g.globalAlpha = Math.min(1, z*2)*.9;
+    g.drawImage(dotBlue, x - r, y - r, r*2, r*2); }
+  g.restore();
+  g.save(); g.translate(0, H*.3); drawSmoke(u, .4); g.restore();
+  nameStack(W/2, H/2, nameW*.9, '#fff', {scale: 1 + (1 - outExpo(u/.7))*.8});
+  frameRect((u - .4)/.8, nameW*1.05, (V ? .3 : .55)*H, 'rgba(255,255,255,.7)'); marks(u, '#fff');
+}
+function s3(u){ // glitch slices + RGB split, inverts on beats
+  const beatPh = (u/BEAT) % 1, inv = Math.floor(u/BEAT) % 3 === 2 && beatPh < .35;
+  g.fillStyle = inv ? '#fff' : '#000'; g.fillRect(0, 0, W, H);
+  const off = document.createElement('canvas'); off.width = W; off.height = H; const og = g;
+  // draw name to temp, then slice it
+  const tmp = off.getContext('2d');
+  draw2(tmp, inv);
+  const mk = col => { const c = document.createElement('canvas'); c.width = W; c.height = H; const keep = g; g = c.getContext('2d'); nameStack(W/2, H/2, nameW*(1 + u*.04), col); g = keep; return c; };
+  const offC = mk('#00e5ff'), offR = mk('#ff2a5f');
+  const n = 14, step = Math.floor(u*FPS/2); let s2 = step*977 + 13;
+  const r2 = () => (s2 = (s2*16807) % 2147483647)/2147483647;
+  for (let i = 0; i < n; i++){ const y = i*H/n, h = H/n + 1; const amp = beatPh < .3 ? 90 : 18;
+    const dx = (r2() < .45 ? (r2() - .5)*amp*S*2 : 0);
+    og.globalCompositeOperation = inv ? 'source-over' : 'lighter';
+    og.globalCompositeOperation = 'source-over'; const sp = (beatPh < .3 ? 16 : 7)*S;
+    og.drawImage(offR, 0, y, W, h, dx + sp, y, W, h); og.drawImage(offC, 0, y, W, h, dx - sp, y, W, h);
+    og.drawImage(off, 0, y, W, h, dx, y, W, h); }
+  g.fillStyle = inv ? '#000' : '#fff'; for (let i = 0; i < 5; i++){ const y = ((i*.23 + u*.7) % 1)*H; g.globalAlpha = .12; g.fillRect(0, y, W, 2*S); } g.globalAlpha = 1;
+  marks(u, inv ? '#000' : '#fff');
+  function draw2(c, inv){ const keep = g; g = c; nameStack(W/2, H/2, nameW*(1 + u*.04), inv ? '#000' : '#fff'); g = keep; }
+}
+function s4(u){ // wavy text wall on purple, black band with name
+  g.fillStyle = '#3a12d9'; g.fillRect(0, 0, W, H);
+  const fs = (V ? W/7.5 : H/8.5), rows = Math.ceil(H/(fs*.95)) + 1, txt = 'ADRIAN RUBIO  ';
+  g.font = F(900, fs); g.textBaseline = 'middle'; g.textAlign = 'left'; g.fillStyle = '#fff';
+  const cw = []; for (const ch of txt) cw.push(g.measureText(ch).width); const tw = cw.reduce((a, b) => a + b, 0);
+  for (let r = 0; r < rows; r++){
+    const dir = r % 2 ? 1 : -1, y0 = r*fs*.95 + fs*.3; let x = ((u*W*.18*dir) % tw) - tw;
+    while (x < W + fs){ let i = 0; for (const ch of txt){
+      if (x > -fs && x < W + fs){ const yy = y0 + Math.sin(x*.006/S + u*5 + r*.7)*fs*.16;
+        g.save(); g.translate(x, yy); g.rotate(Math.cos(x*.006/S + u*5 + r*.7)*.12); g.fillText(ch, 0, 0); g.restore(); }
+      x += cw[i++]; } }
+  }
+  const k = outExpo((u - .5)/.6), bh = (V ? .3 : .34)*H*k;
+  if (bh > 1){ g.fillStyle = '#05020f'; g.fillRect(0, H/2 - bh/2, W, bh);
+    g.save(); g.beginPath(); g.rect(0, H/2 - bh/2, W, bh); g.clip();
+    if (V) nameStack(W/2, H/2, W*.8, VIO); else nameLine(W/2, H/2, W*.8, VIO); g.restore(); }
+}
+function s5(u){ // liquid purple lines + name focus pull
+  g.fillStyle = '#07021a'; g.fillRect(0, 0, W, H);
+  g.save(); g.lineCap = 'round';
+  for (let i = 0; i < 34; i++){
+    const base = (i/34)*H*1.2 - H*.1; g.beginPath();
+    for (let x = -20; x <= W + 20; x += 16*S){ const X = x/W;
+      const y = base + Math.sin(X*5 + u*2.4 + i*.35)*H*.06 + Math.sin(X*11 - u*3.1 + i*.9)*H*.025 + Math.sin(X*2 + i)*H*.05;
+      x < 0 ? g.moveTo(x, y) : g.lineTo(x, y); }
+    g.strokeStyle = i % 3 === 0 ? 'rgba(235,225,255,.9)' : i % 3 === 1 ? PURP : '#3b1690';
+    g.lineWidth = (i % 3 === 0 ? 4 : 14)*S; g.stroke(); }
+  g.restore();
+  const b = Math.max(0, 40*(1 - outExpo(u/1.2)))*S + 2*S*Math.abs(Math.sin(u*6));
+  g.save(); g.filter = `blur(${b.toFixed(1)}px)`; nameStack(W/2, H/2, nameW*(1.08 - u*.04), 'rgba(255,255,255,.95)'); g.restore();
+}
+function s6(u){ // constellation + purple orbs
+  const gr = g.createRadialGradient(W/2, H/2, 0, W/2, H/2, Math.max(W, H)*.7); gr.addColorStop(0, '#1a0750'); gr.addColorStop(1, '#030010');
+  g.fillStyle = gr; g.fillRect(0, 0, W, H);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const o of orbs){ const r = o.r*Math.max(W, H)*(1 + .15*Math.sin(u*2 + o.p)); g.globalAlpha = .6;
+    g.drawImage(orb, o.x*W - r + Math.sin(u + o.p)*30*S, o.y*H - r, r*2, r*2); }
+  g.globalAlpha = 1;
+  const P = nodes.map(n => [((n.x + n.vx*u*3) % 1 + 1) % 1*W, ((n.y + n.vy*u*3) % 1 + 1) % 1*H, n.r]);
+  const lim = Math.min(W, H)*.22; g.strokeStyle = 'rgba(170,130,255,.55)'; g.lineWidth = 1.5*S;
+  for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++){
+    const dx = P[i][0] - P[j][0], dy = P[i][1] - P[j][1]; if (dx*dx + dy*dy < lim*lim){ g.beginPath(); g.moveTo(P[i][0], P[i][1]); g.lineTo(P[j][0], P[j][1]); g.stroke(); } }
+  for (const p of P){ const r = p[2]*4*S; g.drawImage(dotPurp, p[0] - r, p[1] - r, r*2, r*2); }
+  g.restore();
+  const show = outExpo(u/.5);
+  g.save(); g.globalAlpha = show; nameStack(W/2, H/2, nameW, VIO, {glow: 'rgba(139,92,246,.9)', scale: .9 + show*.1}); g.restore();
+  g.save(); g.globalAlpha = show*.9; nameStack(W/2, H/2, nameW, 'rgba(255,255,255,.35)', {scale: .9 + show*.1}); g.restore();
+}
+function s7(u){ // hard cuts on the beat
+  const i = Math.floor(u/BEAT), ph = (u/BEAT) % 1;
+  const looks = [[PURP, '#05020f'], ['#000', VIO], ['#fff', '#000'], [BLUE, '#fff']][i % 4];
+  g.fillStyle = looks[0]; g.fillRect(0, 0, W, H);
+  nameStack(W/2, H/2, nameW*1.12, looks[1], {scale: 1 + .1*Math.exp(-ph*6)});
+}
+function s8(u){ // vertical names left/right + DJ SET
+  g.fillStyle = '#05010d'; g.fillRect(0, 0, W, H);
+  g.save(); g.globalCompositeOperation = 'lighter'; const r = Math.min(W, H)*.5; g.globalAlpha = .9;
+  g.drawImage(orb, W/2 - r, H/2 - r, r*2, r*2); g.restore();
+  const len = H*.9, s = fitSize('ADRIAN', len*(V ? .42 : .78), 900, 300), k = outExpo(u/.6);
+  g.save(); g.translate(W*(V ? .17 : .2), H/2 + (1 - k)*H); g.rotate(-Math.PI/2);
+  g.font = F(900, s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = PINK;
+  g.fillText('ADRIAN', 0, -s*.5); g.fillText('RUBIO', 0, s*.5); g.restore();
+  g.save(); g.translate(W*(V ? .83 : .8), H/2 - (1 - k)*H); g.rotate(Math.PI/2);
+  g.font = F(900, s); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff';
+  g.fillText('ADRIAN', 0, -s*.5); g.fillText('RUBIO', 0, s*.5); g.restore();
+  const ds = (V ? .09 : .1)*Math.min(W, H)*outExpo((u - .25)/.5);
+  g.font = F(400, ds); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#fff'; g.fillText('DJ SET', W/2, H/2);
+}
+function s9(u){ // end card
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  g.save(); g.globalCompositeOperation = 'lighter';
+  for (const p of parts.slice(0, 160)){ const x = ((p.a/6.283 + u*.02*p.s) % 1)*W, y = p.d*H, rr = p.s*6*S; g.globalAlpha = .5; g.drawImage(dotPurp, x - rr, y - rr, rr*2, rr*2); }
+  g.restore();
+  const s = nameStack(W/2, H/2 - 20*S, nameW*.85, '#fff', {glow: 'rgba(124,58,237,.9)', scale: .96 + .04*outExpo(u/.5)});
+  const bw = nameW*.6*outExpo((u - .15)/.5); g.fillStyle = VIO; g.fillRect(W/2 - bw/2, H/2 + s*1.15 - 20*S, bw, 6*S);
+}
+
+/* ---------- timeline ---------- */
+const SC = [[0, 1.65, s1], [1.65, 4, s2], [4, 6, s3], [6, 8.6, s4], [8.6, 10.6, s5], [10.6, 12, s6], [12, 13.4, s7], [13.4, 14.4, s8], [14.4, 15.01, s9]];
+const flashes = [1.65, 4, 8.6, 10.6, 14.4];
+function render(t){
+  g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.globalCompositeOperation = 'source-over';
+  const sc = SC.find(s => t >= s[0] && t < s[1]) || SC[SC.length - 1];
+  g.save(); sc[2](t - sc[0]); g.restore();
+  // diagonal white wipe into the wall scene
+  const w = (t - 5.85)/.3; if (w > 0 && w < 1){ g.save(); g.fillStyle = '#fff'; g.beginPath(); const x = (w*1.6 - .3)*W;
+    g.moveTo(x, 0); g.lineTo(x + W*.35, 0); g.lineTo(x + W*.05, H); g.lineTo(x - W*.3, H); g.fill(); g.restore(); }
+  let f = 0; for (const fl of flashes){ const d = t - fl; if (d >= -.05 && d < .3) f = Math.max(f, d < 0 ? (d + .05)/.05 : 1 - d/.3); }
+  if (f > 0){ g.globalAlpha = f; g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+  if (t > 14.8){ g.globalAlpha = clamp((t - 14.8)/.2); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+}
+let frame = 0;
+window.FRAMES = FPS*DUR; window.renderAt = render;
+window.step = () => { render(frame/FPS); frame++; return frame; };
+window.ready = Promise.all([document.fonts.load('900 100px Unbounded'), document.fonts.load('400 100px Unbounded')]).catch(() => {}).then(() => true);
+window.ready.then(() => { if (!navigator.webdriver){ const t0 = performance.now(); const loop = () => { render(((performance.now() - t0)/1000) % DUR); requestAnimationFrame(loop); }; loop(); } });
+}
+</script>
+</body>
+</html>
