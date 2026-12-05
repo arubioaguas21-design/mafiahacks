@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ADRIAN RUBIO — Visuales 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE: club visual, loud but controlled — made to run full screen behind the booth.
+   IDEA: an LED wall / VJ output: the name is built from thousands of lights that breathe with the kick.
+   PICTURE: 3D particle name "ADRIAN RUBIO", spectrum ring, hexagon tunnel, laser sweeps, bloom.
+   COLOUR and TYPE: black stage, one palette at a time (rojo/hielo/oro/ácido); Unbounded 900 for the name.
+   LAYOUT: canvas fills the screen; a small control bar at the bottom hides itself when idle. */
+:root{color-scheme:dark;--ink:#f4f4f6;--acc:#ff2a3d}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:#030305;color:var(--ink);font:15px/1.4 Unbounded,system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-weight:700;font-size:clamp(20px,4vw,40px);transition:opacity .8s;pointer-events:none;text-align:center;padding:20px}
+.bar{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;padding:8px;border-radius:16px;background:rgba(10,10,14,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.1);width:max-content;max-width:calc(100vw - 24px);transition:opacity .4s,transform .4s}
+.hide .bar,.idle .bar{opacity:0;pointer-events:none;transform:translate(-50%,20px)}
+.idle{cursor:none}
+button,label.btn{font:600 13px/1 Unbounded,system-ui,sans-serif;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+button:hover,label.btn:hover{background:rgba(255,255,255,.15)}
+button:focus-visible,label.btn:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+[hidden]{display:none!important}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.bpm{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.bpm input{width:70px;font:600 16px Unbounded,system-ui;background:rgba(255,255,255,.07);color:var(--ink);border:1px solid rgba(255,255,255,.14);border-radius:10px;min-height:44px;text-align:center}
+#st{font-size:13px;opacity:.75;padding:0 6px;white-space:nowrap;max-width:240px;overflow:hidden;text-overflow:ellipsis}
+#keys{position:fixed;top:14px;right:16px;font-size:13px;line-height:1.7;opacity:.45;text-align:right;transition:opacity .4s}
+.hide #keys,.idle #keys{opacity:0}
+@media(max-width:600px){#keys{display:none}button,label.btn{padding:0 10px}#st{max-width:100%;flex-basis:100%;text-align:center}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="flash"></div>
+<div id="load">ADRIAN RUBIO</div>
+<div id="keys">Espacio · explotar<br>1–4 · paleta<br>A · auto &nbsp; S · strobe<br>F · pantalla completa &nbsp; H · ocultar</div>
+<div class="bar" id="bar">
+  <label class="btn" for="file">Cargar música<input type="file" id="file" accept="audio/*"></label>
+  <button id="play" hidden>Pausa</button>
+  <button id="mic">Micrófono</button>
+  <span class="bpm"><input id="bpm" type="number" min="60" max="200" value="128" aria-label="BPM"><button id="tap">Tap</button></span>
+  <button id="pal">Paleta</button>
+  <button id="auto" class="on">Auto</button>
+  <button id="strobe">Strobe</button>
+  <button id="fs">Pantalla completa</button>
+  <span id="st">Modo demo · 128 BPM</span>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const st = $('#st'), load = $('#load');
+if (!window.THREE) { load.textContent = 'No se pudo cargar el motor 3D. Revisa la conexión y recarga.'; throw new Error('three missing'); }
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const PAL = [
+  {n:'Rojo',  a:0xff2a3d, b:0xffffff, acc:'#ff2a3d'},
+  {n:'Hielo', a:0x19d9ff, b:0xff3dbb, acc:'#19b8e0'},
+  {n:'Oro',   a:0xffb833, b:0xfff2dd, acc:'#e0981a'},
+  {n:'Ácido', a:0x99ff26, b:0x8c4dff, acc:'#7a4dff'}
+];
+let pi = 0;
+
+/* ---------- renderer / scene ---------- */
+const renderer = new THREE.WebGLRenderer({canvas: $('#c'), antialias: true, powerPreference: 'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setClearColor(0x030305, 1);
+const scene = new THREE.Scene();
+scene.fog = new THREE.FogExp2(0x030305, 0.012);
+const cam = new THREE.PerspectiveCamera(55, 1, 0.1, 500);
+let baseDist = 24;
+
+/* ---------- particle name ---------- */
+const tUni = {
+  uTime:{value:0}, uBass:{value:0}, uHigh:{value:0}, uExplode:{value:0}, uWave:{value:1},
+  uSize:{value:2.4}, uPR:{value:renderer.getPixelRatio()},
+  uA:{value:new THREE.Color()}, uB:{value:new THREE.Color()}
+};
+const tMat = new THREE.ShaderMaterial({
+  uniforms: tUni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  vertexShader: `
+    attribute vec3 aScatter; attribute float aSeed;
+    uniform float uTime,uBass,uHigh,uExplode,uWave,uSize,uPR;
+    varying float vMix; varying float vA;
+    void main(){
+      vec3 p = position;
+      p.z += sin(p.x*.55 + uTime*2.2)*uWave*.45 + sin(p.y*1.4 - uTime*3.1)*uWave*.18;
+      p.z += (aSeed-.5)*uBass*1.6;
+      p.xy *= 1. + uBass*.035;
+      float e = smoothstep(0., 1., clamp(uExplode*1.5 - aSeed*.5, 0., 1.));
+      vec3 s = aScatter + vec3(sin(uTime*.3+aSeed*20.), cos(uTime*.25+aSeed*13.), 0.)*2.;
+      p = mix(p, s, e);
+      vec4 mv = modelViewMatrix*vec4(p,1.);
+      gl_Position = projectionMatrix*mv;
+      float sparkle = step(.9, aSeed);
+      gl_PointSize = uSize*uPR*(22./-mv.z)*(1. + uHigh*1.6*sparkle);
+      float sweep = pow(.5+.5*sin(position.x*.45 - uTime*2.4), 14.);
+      vMix = max(sparkle*.7, sweep);
+      vA = .32 + e*.25;
+    }`,
+  fragmentShader: `
+    uniform vec3 uA,uB; uniform float uBass;
+    varying float vMix; varying float vA;
+    void main(){
+      float d = length(gl_PointCoord-.5);
+      if(d>.5) discard;
+      float a = smoothstep(.5, 0., d);
+      vec3 col = mix(uA, uB, vMix);
+      gl_FragColor = vec4(col*(.7+uBass*.7), a*vA);
+    }`
+});
+const nameGroup = new THREE.Group(); scene.add(nameGroup);
+let textPts = null, twoLines = null, textW = 22, textH = 4;
+
+function buildText(){
+  const two = innerWidth/innerHeight < 1.05;
+  if (two === twoLines && textPts) return;
+  twoLines = two;
+  const W = two ? 1000 : 1800, H = two ? 560 : 300;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const font = s => `900 ${s}px Unbounded, "Arial Black", Impact, sans-serif`;
+  const fit = (txt, max, s) => { g.font = font(s); while (g.measureText(txt).width > max) { s -= 4; g.font = font(s); } return s; };
+  if (two) {
+    const s = Math.min(fit('ADRIAN', W*.94, 220), fit('RUBIO', W*.94, 220)); g.font = font(s);
+    g.fillText('ADRIAN', W/2, H*.28); g.fillText('RUBIO', W/2, H*.74);
+  } else { fit('ADRIAN RUBIO', W*.95, 240); g.fillText('ADRIAN RUBIO', W/2, H/2); }
+  const d = g.getImageData(0, 0, W, H).data, step = 3;
+  textW = two ? 14 : 24; const k = textW / W; textH = H * k;
+  const pos = [], sc = [], sd = [];
+  for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) {
+    if (d[(y*W + x)*4 + 3] < 128) continue;
+    for (let l = 0; l < 3; l++) {
+      pos.push((x - W/2)*k + (Math.random()-.5)*k*step, -(y - H/2)*k + (Math.random()-.5)*k*step, (l-1)*.3 + (Math.random()-.5)*.12);
+      const r = 14 + Math.random()*34, th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random() - 1);
+      sc.push(r*Math.sin(ph)*Math.cos(th), r*Math.sin(ph)*Math.sin(th)*.7, r*Math.cos(ph));
+      sd.push(Math.random());
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('aScatter', new THREE.Float32BufferAttribute(sc, 3));
+  geo.setAttribute('aSeed', new THREE.Float32BufferAttribute(sd, 1));
+  if (textPts) { nameGroup.remove(textPts); textPts.geometry.dispose(); }
+  textPts = new THREE.Points(geo, tMat); textPts.frustumCulled = false;
+  nameGroup.add(textPts);
+}
+
+/* ---------- spectrum ring ---------- */
+const N = 128, ringR = 13;
+const barGeo = new THREE.BoxGeometry(.2, 1, .2); barGeo.translate(0, .5, 0);
+const barMat = new THREE.MeshBasicMaterial({transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false});
+const bars = new THREE.InstancedMesh(barGeo, barMat, N);
+const ring = new THREE.Group(); ring.position.z = -5; ring.add(bars); scene.add(ring);
+const dummy = new THREE.Object3D(), barVals = new Float32Array(N);
+
+/* ---------- hexagon tunnel ---------- */
+const tunnel = [], TN = 42, TDEPTH = 260;
+const hexPts = []; for (let i = 0; i < 6; i++) { const a = i/6*Math.PI*2 + Math.PI/6; hexPts.push(new THREE.Vector3(Math.cos(a)*22, Math.sin(a)*22, 0)); }
+const hexGeo = new THREE.BufferGeometry().setFromPoints(hexPts);
+const lineMat = new THREE.LineBasicMaterial({transparent: true, opacity: .55, blending: THREE.AdditiveBlending, depthWrite: false});
+for (let i = 0; i < TN; i++) { const l = new THREE.LineLoop(hexGeo, lineMat); l.position.z = 20 - i/TN*TDEPTH; l.rotation.z = i*.08; scene.add(l); tunnel.push(l); }
+
+/* ---------- lasers ---------- */
+const lasers = [], laserGeo = new THREE.CylinderGeometry(.05, .05, 160, 6); laserGeo.translate(0, 80, 0);
+for (let i = 0; i < 8; i++) {
+  const m = new THREE.Mesh(laserGeo, new THREE.MeshBasicMaterial({transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false}));
+  m.position.set((i - 3.5)*5, -26, -40); m.rotation.x = -.35; scene.add(m); lasers.push(m);
+}
+
+/* ---------- stars ---------- */
+const sp = []; for (let i = 0; i < 2600; i++) { const r = 80 + Math.random()*160, th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random() - 1); sp.push(r*Math.sin(ph)*Math.cos(th), r*Math.sin(ph)*Math.sin(th), r*Math.cos(ph)); }
+const starGeo = new THREE.BufferGeometry(); starGeo.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3));
+const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({color: 0xffffff, size: .35, transparent: true, opacity: .55, fog: false}));
+scene.add(stars);
+
+/* ---------- bloom ---------- */
+let composer = null, bloom = null;
+if (THREE.EffectComposer && THREE.UnrealBloomPass) {
+  try {
+    composer = new THREE.EffectComposer(renderer);
+    composer.addPass(new THREE.RenderPass(scene, cam));
+    bloom = new THREE.UnrealBloomPass(new THREE.Vector2(innerWidth, innerHeight), 1.1, .55, .08);
+    composer.addPass(bloom);
+  } catch (e) { composer = null; }
+}
+
+/* ---------- palette ---------- */
+function setPalette(i){
+  pi = (i + PAL.length) % PAL.length; const p = PAL[pi];
+  tUni.uA.value.setHex(p.a); tUni.uB.value.setHex(p.b);
+  const ca = new THREE.Color(p.a), cb = new THREE.Color(p.b), c = new THREE.Color();
+  for (let j = 0; j < N; j++) { const t = Math.abs(Math.sin(j/N*Math.PI*2)); bars.setColorAt(j, c.copy(ca).lerp(cb, t*.35)); }
+  bars.instanceColor.needsUpdate = true;
+  lineMat.color.setHex(p.a);
+  lasers.forEach((l, j) => l.material.color.setHex(j % 2 ? p.b : p.a));
+  document.documentElement.style.setProperty('--acc', p.acc);
+}
+
+/* ---------- audio ---------- */
+let actx = null, an = null, bins = null, mode = 'sim', audioEl = null, fileSrc = null, micStream = null;
+let bpm = 128, t0 = 0, lastBeatIdx = -1;
+function ensureCtx(){
+  if (!actx) {
+    actx = new (window.AudioContext || window.webkitAudioContext)();
+    an = actx.createAnalyser(); an.fftSize = 1024; an.smoothingTimeConstant = .72;
+    bins = new Uint8Array(an.frequencyBinCount);
+  }
+  if (actx.state === 'suspended') actx.resume();
+}
+const status = () => {
+  st.textContent = mode === 'file' ? `♪ ${audioEl._name}` : mode === 'mic' ? 'Escuchando micrófono' : `Modo demo · ${bpm} BPM`;
+};
+$('#file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  ensureCtx();
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; $('#mic').classList.remove('on'); }
+  if (audioEl) { audioEl.pause(); if (fileSrc) fileSrc.disconnect(); }
+  audioEl = new Audio(URL.createObjectURL(f)); audioEl.loop = true; audioEl._name = f.name.replace(/\.[^.]+$/, '');
+  fileSrc = actx.createMediaElementSource(audioEl);
+  fileSrc.connect(an); fileSrc.connect(actx.destination);
+  audioEl.play().then(() => { mode = 'file'; $('#play').hidden = false; $('#play').textContent = 'Pausa'; status(); })
+    .catch(() => { st.textContent = 'No se pudo reproducir este archivo'; });
+});
+$('#play').addEventListener('click', () => {
+  if (!audioEl) return;
+  if (audioEl.paused) { audioEl.play(); $('#play').textContent = 'Pausa'; } else { audioEl.pause(); $('#play').textContent = 'Play'; }
+});
+$('#mic').addEventListener('click', () => {
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; mode = audioEl && !audioEl.paused ? 'file' : 'sim'; $('#mic').classList.remove('on'); status(); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { st.textContent = 'Micrófono no disponible aquí — abre el archivo en tu navegador'; return; }
+  navigator.mediaDevices.getUserMedia({audio: {echoCancellation: false, noiseSuppression: false, autoGainControl: false}}).then(s => {
+    ensureCtx(); micStream = s;
+    if (audioEl) audioEl.pause();
+    actx.createMediaStreamSource(s).connect(an);
+    mode = 'mic'; $('#mic').classList.add('on'); status();
+  }).catch(() => { st.textContent = 'Micrófono bloqueado aquí — abre el archivo index.html en tu navegador'; });
+});
+const bpmIn = $('#bpm');
+const setBpm = v => { bpm = Math.max(60, Math.min(200, Math.round(v))); bpmIn.value = bpm; t0 = clock; lastBeatIdx = -1; status(); };
+bpmIn.addEventListener('change', () => setBpm(+bpmIn.value || 128));
+let taps = [];
+$('#tap').addEventListener('click', () => {
+  const now = performance.now(); taps = taps.filter(t => now - t < 2500); taps.push(now);
+  if (taps.length >= 3) { const iv = (taps[taps.length-1] - taps[0]) / (taps.length - 1); setBpm(60000/iv); }
+  t0 = clock; lastBeatIdx = -1;
+});
+
+/* ---------- controls ---------- */
+let auto = true, strobe = false, manual = false;
+$('#pal').addEventListener('click', () => setPalette(pi + 1));
+$('#auto').addEventListener('click', () => { auto = !auto; $('#auto').classList.toggle('on', auto); });
+$('#strobe').addEventListener('click', () => { strobe = !strobe; $('#strobe').classList.toggle('on', strobe); });
+const toggleFs = () => {
+  const d = document;
+  if (!d.fullscreenElement) (d.documentElement.requestFullscreen ? d.documentElement.requestFullscreen() : Promise.reject()).catch(() => { st.textContent = 'Pantalla completa no permitida aquí'; });
+  else d.exitFullscreen();
+};
+$('#fs').addEventListener('click', toggleFs);
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); manual = !manual; }
+  else if (k >= '1' && k <= '4') setPalette(+k - 1);
+  else if (k === 'a') $('#auto').click();
+  else if (k === 's') $('#strobe').click();
+  else if (k === 'f') toggleFs();
+  else if (k === 'h') document.body.classList.toggle('hide');
+  else if (k === 'p') $('#play').click();
+  wake();
+});
+let idleT = 0;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => document.body.classList.add('idle'), 3500); };
+addEventListener('pointermove', wake); addEventListener('pointerdown', wake); wake();
+
+/* ---------- beat + levels ---------- */
+let bass = 0, mid = 0, high = 0, kick = 0, beatCount = 0, lastBeat = 0, avgBass = .2, autoExplode = 0, waveT = 1;
+const flash = $('#flash'); let flashV = 0;
+function onBeat(t){
+  beatCount++; lastBeat = t; kick = 1;
+  if (strobe && beatCount % 4 === 0) flashV = reduce ? .25 : .85;
+  if (auto) {
+    const b = beatCount % 32;
+    autoExplode = (b >= 24 && b < 28) ? 1 : 0;
+    waveT = [1, .4, 1.6, .8][Math.floor(beatCount/16) % 4];
+    if (beatCount % 64 === 0) setPalette(pi + 1);
+  }
+}
+function levels(t, dt){
+  if (mode !== 'sim' && an) {
+    an.getByteFrequencyData(bins);
+    const band = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += bins[i]; return s / ((b - a)*255); };
+    const b = band(1, 7); mid = band(7, 60); high = band(60, 220);
+    avgBass = avgBass*.96 + b*.04;
+    if (b > avgBass*1.15 && b > .32 && t - lastBeat > .27) onBeat(t);
+    bass = Math.max(b*b*1.3, kick*.9);
+    for (let i = 0; i < N; i++) {
+      const j = Math.min(i, N - i), f = Math.floor(2 + Math.pow(j/(N/2), 1.6)*300);
+      barVals[i] += ((bins[f]/255)**1.5 - barVals[i])*.5;
+    }
+  } else {
+    const spb = 60/bpm, idx = Math.floor((t - t0)/spb), ph = ((t - t0)/spb) % 1;
+    if (idx !== lastBeatIdx) { lastBeatIdx = idx; onBeat(t); }
+    const k = Math.exp(-ph*5);
+    bass = .15 + .85*k; mid = .45 + .2*Math.sin(t*1.7) + .15*Math.sin(t*.37);
+    high = Math.exp(-((ph + .5) % 1)*9)*.8;
+    for (let i = 0; i < N; i++) {
+      const j = Math.min(i, N - i)/(N/2);
+      const v = k*Math.exp(-j*3.5) + mid*.45*Math.abs(Math.sin(j*9 + t*2.3)) + high*.5*Math.exp(-(1-j)*4)*Math.abs(Math.sin(i*1.7 + t*7));
+      barVals[i] += (v - barVals[i])*.4;
+    }
+  }
+  kick = Math.max(0, kick - dt*4);
+}
+
+/* ---------- resize ---------- */
+function resize(){
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false); cam.aspect = w/h; cam.updateProjectionMatrix();
+  if (composer) { composer.setSize(w, h); bloom.resolution.set(w, h); }
+  buildText();
+  const tan = Math.tan(cam.fov*Math.PI/360);
+  baseDist = Math.max((textW/2/.82)/(tan*cam.aspect), (textH/2/.55)/tan, 12);
+  const s = Math.min(1.25, Math.max(.75, baseDist/26)); ring.scale.setScalar(s);
+}
+addEventListener('resize', resize);
+
+/* ---------- loop ---------- */
+let clock = 0, prev = performance.now(), explode = 0;
+function frame(now){
+  const dt = Math.min(.05, (now - prev)/1000); prev = now; clock += dt;
+  const t = clock;
+  levels(t, dt);
+  const amp = reduce ? .4 : 1;
+  const target = manual ? 1 : (auto ? autoExplode : 0);
+  explode += (target - explode)*Math.min(1, dt*(target > explode ? 4 : 2.2));
+  tUni.uTime.value = t; tUni.uBass.value = bass*amp; tUni.uHigh.value = high*amp; tUni.uExplode.value = explode;
+  tUni.uWave.value += (waveT*amp - tUni.uWave.value)*dt*.8;
+  nameGroup.rotation.y = Math.sin(t*.3)*.2*amp; nameGroup.rotation.x = Math.sin(t*.21)*.06*amp;
+
+  for (let i = 0; i < N; i++) {
+    const a = i/N*Math.PI*2;
+    dummy.position.set(Math.cos(a)*ringR, Math.sin(a)*ringR, 0);
+    dummy.rotation.set(0, 0, a - Math.PI/2);
+    dummy.scale.set(1, .25 + barVals[i]*7*amp, 1);
+    dummy.updateMatrix(); bars.setMatrixAt(i, dummy.matrix);
+  }
+  bars.instanceMatrix.needsUpdate = true;
+  ring.rotation.z += dt*(.08 + mid*.2)*amp;
+
+  const speed = (14 + bass*60)*amp;
+  tunnel.forEach((l, i) => {
+    l.position.z += speed*dt; if (l.position.z > 24) l.position.z -= TDEPTH;
+    l.rotation.z += dt*.15*(i % 2 ? 1 : -1)*amp;
+    l.scale.setScalar(1 + kick*.06);
+  });
+  lineMat.opacity = .3 + mid*.5;
+
+  lasers.forEach((l, i) => {
+    l.rotation.z = Math.sin(t*.9 + i*.8)*.7*amp;
+    const on = (Math.floor(beatCount/8) % 2 === 1) || explode > .5;
+    l.material.opacity += ((on ? .25 + kick*.6 : 0) - l.material.opacity)*Math.min(1, dt*8);
+  });
+  stars.rotation.y += dt*.01; stars.rotation.x += dt*.004;
+
+  const d = baseDist*(1 - kick*.035*amp);
+  cam.position.set(Math.sin(t*.15)*d*.16*amp, Math.sin(t*.11)*d*.07*amp, d);
+  cam.lookAt(0, 0, 0);
+
+  flashV = Math.max(0, flashV - dt*6); flash.style.opacity = flashV;
+  if (composer) { bloom.strength = .85 + bass*.9*amp; composer.render(); } else renderer.render(scene, cam);
+  requestAnimationFrame(frame);
+}
+
+/* ---------- start ---------- */
+setPalette(0);
+const fontReady = document.fonts && document.fonts.load ? Promise.race([document.fonts.load('900 100px Unbounded'), new Promise(r => setTimeout(r, 2500))]) : Promise.resolve();
+fontReady.catch(() => {}).then(() => {
+  resize(); load.style.opacity = 0; requestAnimationFrame(t => { prev = t; frame(t); });
+});
+}
+</script>
+</body>
+</html>
