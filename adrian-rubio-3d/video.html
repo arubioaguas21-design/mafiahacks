@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADRIAN RUBIO — Render vídeo</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@900&family=Monoton&family=Rubik+Glitch&display=block" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none}
+#fade{position:fixed;inset:0;background:#000;opacity:1;pointer-events:none}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="flash"></div><div id="fade"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+{
+/* Deterministic 15 s timeline at 128 BPM. window.step() renders the next frame (30 fps).
+   Opening the page normally plays it in real time, looping. */
+const FPS = 30, DUR = 15, BPM = 128, SPB = 60/BPM;
+const W = innerWidth, H = innerHeight, vertical = H > W;
+let seed = 7; const rnd = () => (seed = (seed*16807) % 2147483647) / 2147483647;
+const ease = x => x<0?0:x>1?1:x*x*(3-2*x);
+const seg = (t,a,b) => ease((t-a)/(b-a));
+
+const PAL = { rojo:[0xff2a3d,0xffffff,0x14030a], hielo:[0x19d9ff,0xff3dbb,0x020a18], oro:[0xffa830,0xff3d8b,0x12041a], acido:[0x99ff26,0x8c4dff,0x050210] };
+
+const renderer = new THREE.WebGLRenderer({canvas:document.getElementById('c'), antialias:true, preserveDrawingBuffer:true});
+renderer.setPixelRatio(1); renderer.setSize(W,H,false);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0); scene.fog = new THREE.FogExp2(0, .011);
+const cam = new THREE.PerspectiveCamera(55, W/H, .1, 600);
+
+/* ---- name particles: several fonts resampled to the same point count, so they morph ---- */
+const M = 42000;
+function sample(family, weight){
+  const cw = vertical?1000:1800, ch = vertical?560:300, cv = document.createElement('canvas'); cv.width=cw; cv.height=ch;
+  const g = cv.getContext('2d'); g.fillStyle='#fff'; g.textAlign='center'; g.textBaseline='middle';
+  const f = s => `${weight} ${s}px "${family}"`;
+  const fit = (txt,max,s)=>{g.font=f(s);while(g.measureText(txt).width>max){s-=4;g.font=f(s)}return s};
+  if (vertical){ const s=Math.min(fit('ADRIAN',cw*.94,240),fit('RUBIO',cw*.94,240)); g.font=f(s); g.fillText('ADRIAN',cw/2,ch*.28); g.fillText('RUBIO',cw/2,ch*.74); }
+  else { fit('ADRIAN RUBIO',cw*.95,250); g.fillText('ADRIAN RUBIO',cw/2,ch/2); }
+  const d = g.getImageData(0,0,cw,ch).data, k = (vertical?14:24)/cw, pts=[];
+  for (let y=0;y<ch;y+=2) for (let x=0;x<cw;x+=2) if (d[(y*cw+x)*4+3]>128) pts.push((x-cw/2)*k, -(y-ch/2)*k);
+  const out = new Float32Array(M*3);
+  for (let i=0;i<M;i++){ const j=Math.floor(rnd()*pts.length/2)*2; out[i*3]=pts[j]+(rnd()-.5)*k*2; out[i*3+1]=pts[j+1]+(rnd()-.5)*k*2; out[i*3+2]=(Math.floor(rnd()*3)-1)*.3+(rnd()-.5)*.1; }
+  return out;
+}
+let FONTS; const pos = new Float32Array(M*3), scat = new Float32Array(M*3), seeds = new Float32Array(M);
+for (let i=0;i<M;i++){ const r=16+rnd()*40, th=rnd()*6.283, ph=Math.acos(2*rnd()-1); scat[i*3]=r*Math.sin(ph)*Math.cos(th); scat[i*3+1]=r*Math.sin(ph)*Math.sin(th)*.7; scat[i*3+2]=r*Math.cos(ph)-10; seeds[i]=rnd(); }
+const geo = new THREE.BufferGeometry();
+geo.setAttribute('position', new THREE.BufferAttribute(pos,3));
+geo.setAttribute('aScatter', new THREE.BufferAttribute(scat,3));
+geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds,1));
+const U = { uTime:{value:0}, uBass:{value:0}, uExplode:{value:1}, uWave:{value:1}, uGlitch:{value:0}, uA:{value:new THREE.Color()}, uB:{value:new THREE.Color()}, uSize:{value:vertical ? 3.0*W/1080 : 2.2*H/1080} };
+const pts = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms:U, transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+  vertexShader:`attribute vec3 aScatter; attribute float aSeed; uniform float uTime,uBass,uExplode,uWave,uSize,uGlitch; varying float vMix,vA;
+  void main(){ vec3 p=position;
+    float bd=floor(position.y*2.5+3.); float gr=fract(sin(bd*91.7+floor(uTime*9.)*13.1)*437.5); p.x+=(gr-.5)*uGlitch*step(.55,gr)*2.2;
+    p.z+=sin(p.x*.55+uTime*2.2)*uWave*.45+sin(p.y*1.4-uTime*3.1)*uWave*.18+(aSeed-.5)*uBass*1.6; p.xy*=1.+uBass*.035;
+    float e=smoothstep(0.,1.,clamp(uExplode*1.5-aSeed*.5,0.,1.));
+    vec3 s=aScatter+vec3(sin(uTime*.4+aSeed*20.),cos(uTime*.3+aSeed*13.),0.)*2.; p=mix(p,s,e);
+    vec4 mv=modelViewMatrix*vec4(p,1.); gl_Position=projectionMatrix*mv;
+    float sp=step(.9,aSeed); gl_PointSize=uSize*(24./-mv.z)*(1.+uBass*sp);
+    vMix=max(sp*.7,pow(.5+.5*sin(position.x*.45-uTime*2.6),14.)); vA=.42+e*.25; }`,
+  fragmentShader:`uniform vec3 uA,uB; uniform float uBass; varying float vMix,vA;
+  void main(){ float d=length(gl_PointCoord-.5); if(d>.5)discard; gl_FragColor=vec4(mix(uA,uB,vMix)*(.7+uBass*.7),smoothstep(.5,0.,d)*vA); }`
+}));
+pts.frustumCulled=false; const nameG = new THREE.Group(); nameG.add(pts); scene.add(nameG);
+
+/* ---- backgrounds ---- */
+const add = (o,v)=>{scene.add(o);return o};
+// stars
+const sp=[]; for(let i=0;i<3000;i++){const r=90+rnd()*180,th=rnd()*6.283,ph=Math.acos(2*rnd()-1);sp.push(r*Math.sin(ph)*Math.cos(th),r*Math.sin(ph)*Math.sin(th),r*Math.cos(ph))}
+const sg=new THREE.BufferGeometry(); sg.setAttribute('position',new THREE.Float32BufferAttribute(sp,3));
+const starMat=new THREE.PointsMaterial({color:0xffffff,size:.4,transparent:true,opacity:.6,fog:false}); const stars=add(new THREE.Points(sg,starMat));
+// hex tunnel
+const hex=[]; for(let i=0;i<6;i++){const a=i/6*6.283+Math.PI/6; hex.push(new THREE.Vector3(Math.cos(a)*22,Math.sin(a)*22,0))}
+const hexGeo=new THREE.BufferGeometry().setFromPoints(hex), tunMat=new THREE.LineBasicMaterial({transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+const tunnel=[]; for(let i=0;i<44;i++){const l=add(new THREE.LineLoop(hexGeo,tunMat)); l.position.z=20-i/44*270; l.rotation.z=i*.08; tunnel.push(l)}
+// spectrum ring
+const N=128, barGeo=new THREE.BoxGeometry(.2,1,.2); barGeo.translate(0,.5,0);
+const barMat=new THREE.MeshBasicMaterial({transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+const bars=new THREE.InstancedMesh(barGeo,barMat,N); const ring=add(new THREE.Group()); ring.add(bars); ring.position.z=-5; const dm=new THREE.Object3D();
+// retro grid floor + sun
+const gridMat=new THREE.LineBasicMaterial({transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false});
+const gp=[]; for(let x=-60;x<=60;x+=4) gp.push(x,0,-200,x,0,20); for(let z=-200;z<=20;z+=4) gp.push(-60,0,z,60,0,z);
+const gg=new THREE.BufferGeometry(); gg.setAttribute('position',new THREE.Float32BufferAttribute(gp,3)); const grid=add(new THREE.LineSegments(gg,gridMat)); grid.position.y=-7;
+const sunU={uA:{value:new THREE.Color()},uB:{value:new THREE.Color()},uO:{value:0},uT:{value:0}};
+const sun=add(new THREE.Mesh(new THREE.CircleGeometry(30,96),new THREE.ShaderMaterial({uniforms:sunU,transparent:true,depthWrite:false,fog:false,
+  vertexShader:`varying vec2 vU;void main(){vU=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader:`uniform vec3 uA,uB;uniform float uO,uT;varying vec2 vU;void main(){float y=vU.y;float band=step(.5,fract(y*14.-uT*.5));float cut=y<.5?band:1.;if(cut<.5)discard;gl_FragColor=vec4(mix(uB,uA,y)*.75,uO);}`})));
+sun.position.set(0,-3,-160);
+// warp streaks
+const WN=900, wp=new Float32Array(WN*6), wd=[]; for(let i=0;i<WN;i++){const a=rnd()*6.283,r=4+rnd()*40;wd.push([Math.cos(a)*r,Math.sin(a)*r,-260*rnd()])}
+const wg=new THREE.BufferGeometry(); wg.setAttribute('position',new THREE.BufferAttribute(wp,3));
+const warpMat=new THREE.LineBasicMaterial({transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}); const warp=add(new THREE.LineSegments(wg,warpMat)); warp.frustumCulled=false;
+// lasers
+const lg=new THREE.CylinderGeometry(.05,.05,170,6); lg.translate(0,85,0); const lasers=[];
+for(let i=0;i<8;i++){const m=add(new THREE.Mesh(lg,new THREE.MeshBasicMaterial({transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false}))); m.position.set((i-3.5)*6,-28,-45); m.rotation.x=-.35; lasers.push(m)}
+
+const composer=new THREE.EffectComposer(renderer); composer.addPass(new THREE.RenderPass(scene,cam));
+const bloom=new THREE.UnrealBloomPass(new THREE.Vector2(W,H),1.1,.55,.08); composer.addPass(bloom);
+
+/* ---- palette blending ---- */
+const cA=new THREE.Color(),cB=new THREE.Color(),cBg=new THREE.Color(),tmp=new THREE.Color();
+function palette(p,q,m){ const P=PAL[p],Q=PAL[q];
+  cA.setHex(P[0]).lerp(tmp.setHex(Q[0]),m); cB.setHex(P[1]).lerp(tmp.setHex(Q[1]),m); cBg.setHex(P[2]).lerp(tmp.setHex(Q[2]),m); }
+
+/* ---- timeline ----
+   0–3   intro: stars, name assembles (Unbounded, rojo)
+   3–6   drop: hex tunnel + spectrum ring (hielo)
+   6–7   explode → reform as Monoton over a retro sun + grid floor (oro) until 9.75
+   9.75–10.5 explode → Rubik Glitch in a light-speed warp (ácido) until 12
+   12–15 finale: Unbounded, rojo, everything on, strobe, fade out */
+const D = vertical ? 1 : 1;
+let fontFrom=0, fontTo=0, morphDone=-1;
+function setFonts(a,b){ fontFrom=a; fontTo=b; }
+let frame=0;
+function render(t){
+  const beat=Math.floor(t/SPB), ph=(t/SPB)%1, kick=Math.exp(-ph*5)*(t>2.8?1:.35);
+  const bass=.15+.85*kick;
+  // font: positions = chosen font (switch while exploded so the change is hidden in the cloud)
+  const fi = t<6.6?0 : t<10.2?1 : t<12.2?2 : 0;
+  if (fi!==morphDone){ pos.set(FONTS[fi]); geo.attributes.position.needsUpdate=true; morphDone=fi; }
+  // explode amount
+  let ex = 1-seg(t,.2,2.6);
+  ex = Math.max(ex, seg(t,5.9,6.4)*(1-seg(t,6.8,7.6)));
+  ex = Math.max(ex, seg(t,9.7,10.0)*(1-seg(t,10.25,10.75)));
+  ex = Math.max(ex, seg(t,11.8,12.1)*(1-seg(t,12.2,12.8)));
+  U.uExplode.value=ex; U.uTime.value=t; U.uBass.value=bass*(1-ex*.5);
+  U.uWave.value = t<3?.4 : t<6?1.2 : t<10?.7 : t<12?1.6 : 1;
+  U.uGlitch.value = seg(t,10.3,10.6)*(1-seg(t,11.7,12)) * (kick>.45?1:.3);
+  // palette
+  if (t<3) palette('rojo','hielo',seg(t,2.6,3.1)); else if (t<6.5) palette('hielo','oro',seg(t,6.1,6.7));
+  else if (t<10.2) palette('oro','acido',seg(t,9.8,10.3)); else palette('acido','rojo',seg(t,11.8,12.3));
+  U.uA.value.copy(cA); U.uB.value.copy(cB); scene.background.copy(cBg); scene.fog.color.copy(cBg);
+  // layer visibility
+  const tun = seg(t,2.8,3.1)*(1-seg(t,6,6.6)) + seg(t,12,12.3)*.8;
+  const rng = seg(t,2.8,3.2)*(1-seg(t,6,6.4)) + seg(t,12,12.4);
+  const ret = seg(t,6.2,6.9)*(1-seg(t,9.8,10.3));
+  const wrp = seg(t,9.9,10.4)*(1-seg(t,12,12.6));
+  const las = (t>4.5&&t<6)||(t>12.4) ? 1 : 0;
+  starMat.opacity=.6*(1-ret*.7);
+  tunMat.opacity=tun*(.35+.4*kick); tunMat.color.copy(cA);
+  tunnel.forEach((l,i)=>{ l.position.z+=(16+bass*70)/FPS; if(l.position.z>24) l.position.z-=270; l.rotation.z+=(i%2?1:-1)*.15/FPS; l.visible=tun>.01; });
+  barMat.opacity=rng*.9; barMat.color.copy(cA).lerp(cB,.25); bars.visible=rng>.01;
+  for(let i=0;i<N;i++){ const a=i/N*6.283, j=Math.min(i,N-i)/(N/2);
+    const v=kick*Math.exp(-j*3.5)+.3*Math.abs(Math.sin(j*9+t*2.3))+.35*Math.exp(-(1-j)*4)*Math.abs(Math.sin(i*1.7+t*7));
+    dm.position.set(Math.cos(a)*13,Math.sin(a)*13,0); dm.rotation.set(0,0,a-Math.PI/2); dm.scale.set(1,.25+v*6*rng,1); dm.updateMatrix(); bars.setMatrixAt(i,dm.matrix); }
+  bars.instanceMatrix.needsUpdate=true; ring.rotation.z=t*.15;
+  gridMat.opacity=ret*.7; gridMat.color.copy(cB); grid.position.z=(t*22)%4; grid.visible=ret>.01;
+  sunU.uO.value=ret; sunU.uA.value.copy(cA); sunU.uB.value.copy(cB); sunU.uT.value=t; sun.visible=ret>.01; sun.scale.setScalar((vertical?.7:1)*(1+kick*.03));
+  warpMat.opacity=wrp*.85; warpMat.color.copy(cA).lerp(cB,.3); warp.visible=wrp>.01;
+  const len=6+bass*26;
+  for(let i=0;i<WN;i++){ const w=wd[i]; w[2]+=(90+bass*120)/FPS; if(w[2]>20) w[2]-=280; wp.set([w[0],w[1],w[2],w[0],w[1],w[2]-len],i*6); }
+  wg.attributes.position.needsUpdate=true;
+  lasers.forEach((l,i)=>{ l.rotation.z=Math.sin(t*1.1+i*.8)*.75; l.material.color.copy(i%2?cB:cA); l.material.opacity=las*(.2+kick*.65); });
+  stars.rotation.y=t*.01;
+  // camera
+  const fitD = vertical ? 30 : Math.max(24, (24/2/.82)/(Math.tan(27.5*Math.PI/180)*cam.aspect));
+  const intro = 1+ (1-seg(t,0,3))*.35;
+  const d = fitD*intro*(1-kick*.035);
+  cam.position.set(Math.sin(t*.35)*d*.14, Math.sin(t*.27)*d*.06 + ret*1.5, d);
+  cam.lookAt(0, ret*(vertical?4:2.2), 0);
+  nameG.rotation.y=Math.sin(t*.6)*.18; nameG.position.y=ret*(vertical?10.5:5.2);
+  // flash & fade
+  let fl = 0;
+  if ((t>2.95&&t<3.15)) fl = 1-(t-2.95)/.2;
+  if (t>12.4 && beat%2===0) fl = Math.max(fl, Math.exp(-ph*8)*.45);
+  document.getElementById('flash').style.opacity=fl;
+  document.getElementById('fade').style.opacity = Math.max(1-seg(t,0,.6), seg(t,14.3,15));
+  bloom.strength=.85+bass*.9;
+  composer.render();
+}
+window.FRAMES = FPS*DUR; window.renderAt = render;
+window.step = () => { render(frame/FPS); frame++; return frame; };
+window.ready = Promise.all([document.fonts.load('900 100px "Unbounded"'),document.fonts.load('400 100px "Monoton"'),document.fonts.load('400 100px "Rubik Glitch"')])
+  .catch(()=>{}).then(()=>{ FONTS=[sample('Unbounded',900),sample('Monoton',400),sample('Rubik Glitch',400)]; return true; });
+window.ready.then(()=>{ if (!navigator.webdriver){ const t0=performance.now(); const loop=()=>{ render(((performance.now()-t0)/1000)%DUR); requestAnimationFrame(loop); }; loop(); } });
+}
+</script>
+</body>
+</html>
