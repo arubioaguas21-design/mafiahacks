@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{width:1080px;height:var(--h);overflow:hidden;font-family:Inter,sans-serif;font-weight:300}
+.ad{width:1080px;height:var(--h);position:relative;display:flex;flex-direction:column;align-items:center;padding:90px 80px;overflow:hidden}
+.serif{font-variant-numeric:lining-nums;font-family:"Cormorant Garamond",serif;font-weight:400;line-height:1.02;letter-spacing:-.01em}
+em{font-style:italic;color:#b8965a}
+.logo{font-family:"Cormorant Garamond",serif;font-size:40px;letter-spacing:.34em}
+.eyebrow{font-size:22px;letter-spacing:.3em;text-transform:uppercase;color:#b8965a;font-weight:500}
+.mask{position:relative;display:grid;place-items:center}
+.mask::before{content:"";position:absolute;width:150%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle,rgba(255,70,50,.45),rgba(255,70,50,0) 62%)}
+.mask img{position:relative;filter:drop-shadow(0 40px 50px rgba(0,0,0,.35))}
+.cta{border:1.5px solid currentColor;padding:26px 54px;font-size:24px;letter-spacing:.2em;text-transform:uppercase;font-weight:500}
+.pill{display:flex;gap:34px;font-size:24px;letter-spacing:.04em}
+.dark{background:radial-gradient(ellipse at 50% 55%,#2a1512 0%,#0d0b0a 60%);color:#f2ebdf}
+.cream{background:linear-gradient(180deg,#fbf9f5,#efe7da);color:#111}
+.row{display:flex;width:100%}
+table{width:100%;border-collapse:collapse;font-size:30px}
+td{padding:26px 10px;border-bottom:1px solid #d9cfbf}
+td:nth-child(2),td:nth-child(3){text-align:center;width:24%}
+th{font-size:22px;letter-spacing:.2em;text-transform:uppercase;font-weight:500;padding-bottom:18px}
+th.v{background:#111;color:#fff;padding:18px}
+td.v{background:#111;color:#fff;font-size:38px}
+.seal{width:300px;height:300px;border:1.5px solid #b8965a;border-radius:50%;display:grid;place-content:center;text-align:center;color:#b8965a}
+.list{list-style:none;font-size:36px;width:100%}
+.list li{padding:30px 0;border-bottom:1px solid #2e2924;display:flex;gap:28px;align-items:center}
+.list li b{font-family:"Cormorant Garamond",serif;font-weight:400;color:#b8965a;font-size:34px;width:60px}
+.dot{width:26px;height:26px;border-radius:50%;flex:none}
+</style></head>
+<body>
+<div id="root"></div>
+<script>
+const v = location.hash.slice(1);
+const story = v.startsWith("s");
+document.body.style.setProperty("--h", story ? "1920px" : "1350px");
+const M = (w) => `<div class="mask"><img src="mask.svg" style="width:${w}px"></div>`;
+const T = {
+// ---------- FEED 4:5 ----------
+f1: `<div class="ad dark" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <div style="text-align:center"><p class="eyebrow">Máscara LED Lumière</p>
+  <h1 class="serif" style="font-size:104px;margin-top:22px">Tu cabina de estética,<br><em>en casa.</em></h1></div>
+  ${M(440)}
+  <div class="pill" style="color:#cfc5b6"><span>Envío gratis UE</span><span>·</span><span>30 días de prueba</span><span>·</span><span>Garantía 2 años</span></div></div>`,
+f2: `<div class="ad cream" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:120px;text-align:center">Diez minutos.<br><em>Cada noche.</em></h1>
+  <div class="row" style="justify-content:space-between;align-items:center">
+   <div style="font-size:34px;line-height:2.1"><span class="eyebrow">El ritual</span><br>
+    <span class="serif" style="font-size:46px">01 · Limpia</span><br>
+    <span class="serif" style="font-size:46px">02 · Ilumina</span><br>
+    <span class="serif" style="font-size:46px">03 · Nutre</span></div>
+   ${M(380)}</div>
+  <div class="cta">Descubre Lumière</div></div>`,
+f3: `<div class="ad cream" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:92px;text-align:center">Lo que cuesta <em>una</em> sesión,<br>frente a un año de ritual.</h1>
+  <table><tr><th></th><th>Cabina</th><th class="v">Lumière</th></tr>
+  <tr><td>Precio</td><td>60–100 € / sesión</td><td class="v serif">129 €</td></tr>
+  <tr><td>Sin cita previa</td><td>—</td><td class="v">✓</td></tr>
+  <tr><td>Desde tu sofá</td><td>—</td><td class="v">✓</td></tr>
+  <tr><td>Todas las noches</td><td>—</td><td class="v">✓</td></tr></table>
+  <p style="font-size:24px;color:#7a7268">Pago único · o 3 plazos sin intereses</p></div>`,
+f4: `<div class="ad dark" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <div class="seal"><span class="serif" style="font-size:130px;line-height:1">30</span><span style="font-size:22px;letter-spacing:.3em">DÍAS</span></div>
+  <div style="text-align:center"><h1 class="serif" style="font-size:108px">Pruébala.<br><em>Sin riesgo.</em></h1>
+  <p style="font-size:32px;color:#cfc5b6;margin-top:30px;line-height:1.5">Si en 30 días no te enamora,<br>te devolvemos el dinero.</p></div>
+  <div class="pill" style="color:#cfc5b6"><span>Envío gratis desde la UE</span><span>·</span><span>Garantía 2 años</span></div></div>`,
+f5: `<div class="ad dark" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:100px;text-align:center">Tres luces.<br><em>Un solo gesto.</em></h1>
+  <ul class="list">
+   <li><span class="dot" style="background:#ff3b2f;box-shadow:0 0 24px #ff3b2f"></span>Rojo · 630 nm</li>
+   <li><span class="dot" style="background:#a0182c;box-shadow:0 0 24px #a0182c"></span>Infrarrojo cercano · 830 nm</li>
+   <li><span class="dot" style="background:#3a6bff;box-shadow:0 0 24px #3a6bff"></span>Azul · 415 nm</li></ul>
+  <div class="cta">Descubre Lumière</div></div>`,
+// ---------- STORIES / REELS 9:16 (deja libres ~250px arriba y abajo) ----------
+s1: `<div class="ad dark" style="justify-content:space-between;padding:260px 80px 320px">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:120px;text-align:center">Tu cabina<br>de estética,<br><em>en casa.</em></h1>
+  ${M(560)}
+  <div style="text-align:center"><p style="font-size:34px;color:#cfc5b6;margin-bottom:40px">Rojo · Infrarrojo · Azul — 10 min</p><div class="cta">Desliza para descubrir</div></div></div>`,
+s2: `<div class="ad cream" style="justify-content:space-between;padding:260px 80px 320px">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:110px;text-align:center">60–100 €<br><span style="font-size:52px;color:#7a7268">por una sesión en cabina</span></h1>
+  ${M(480)}
+  <h1 class="serif" style="font-size:110px;text-align:center">129 €<br><em style="font-size:56px">un ritual para cada noche</em></h1>
+  <div class="cta">Descubre Lumière</div></div>`,
+s3: `<div class="ad dark" style="justify-content:space-between;padding:260px 80px 320px">
+  <div class="logo">VÉLANNE</div>
+  <div class="seal" style="width:360px;height:360px"><span class="serif" style="font-size:160px;line-height:1">30</span><span style="font-size:26px;letter-spacing:.3em">DÍAS</span></div>
+  <h1 class="serif" style="font-size:120px;text-align:center">Pruébala.<br><em>Sin riesgo.</em></h1>
+  <ul class="list" style="font-size:40px">
+   <li><b>✓</b>Envío gratis desde la UE</li><li><b>✓</b>Garantía de 2 años</li><li><b>✓</b>3 plazos sin intereses</li></ul></div>`,
+};
+document.getElementById("root").innerHTML = T[v] || "";
+</script>
+</body></html>
