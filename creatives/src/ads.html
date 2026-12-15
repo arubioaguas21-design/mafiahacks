@@ -36,7 +36,46 @@ const v = location.hash.slice(1);
 const story = v.startsWith("s");
 document.body.style.setProperty("--h", story ? "1920px" : "1350px");
 const M = (w) => `<div class="mask"><img src="mask.svg" style="width:${w}px"></div>`;
+// Fecha límite de pedido para Reyes: cámbiala con ?fecha=... si tu proveedor tarda más o menos
+const FECHA = new URLSearchParams(location.search).get("fecha") || "23 de diciembre";
 const T = {
+// ---------- CAMPAÑA REYES ----------
+r1: `<div class="ad dark" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <div style="text-align:center"><p class="eyebrow">Ideas para Reyes</p>
+  <h1 class="serif" style="font-size:108px;margin-top:22px">El regalo que va a usar<br><em>cada noche.</em></h1></div>
+  ${M(420)}
+  <div class="pill" style="color:#cfc5b6"><span>Envío gratis UE</span><span>·</span><span>30 días para cambiarlo</span><span>·</span><span>Garantía 2 años</span></div></div>`,
+r2: `<div class="ad dark" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  ${M(460)}
+  <div style="text-align:center"><h1 class="serif" style="font-size:118px">Este año,<br>los Reyes <em>traen luz.</em></h1>
+  <p style="font-size:30px;color:#cfc5b6;margin-top:30px">Máscara LED Lumière · Rojo · Infrarrojo · Azul</p></div>
+  <div class="cta">Regalar Lumière</div></div>`,
+r3: `<div class="ad cream" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:116px;text-align:center">Una para ella.<br><em>Otra para ti.</em></h1>
+  ${M(380)}
+  <div style="text-align:center"><p class="eyebrow">Pack Dúo</p><p class="serif" style="font-size:72px;margin-top:10px">2 máscaras · 229 €</p></div>
+  <p style="font-size:26px;color:#7a7268">Envío gratis · 30 días de prueba · Garantía 2 años</p></div>`,
+r4: `<div class="ad cream" style="justify-content:space-between">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:104px;text-align:center">¿Y si no acierta?</h1>
+  <div class="seal"><span class="serif" style="font-size:130px;line-height:1">30</span><span style="font-size:22px;letter-spacing:.3em">DÍAS</span></div>
+  <p style="font-size:38px;line-height:1.5;text-align:center">Quien lo recibe tiene 30 días<br>para devolverlo. Sin preguntas.</p>
+  <div class="cta">Regalar sin riesgo</div></div>`,
+sr1: `<div class="ad dark" style="justify-content:space-between;padding:260px 80px 320px">
+  <div class="logo">VÉLANNE</div>
+  <h1 class="serif" style="font-size:124px;text-align:center">El regalo<br>que va a usar<br><em>cada noche.</em></h1>
+  ${M(520)}
+  <div style="text-align:center"><p style="font-size:34px;color:#cfc5b6;margin-bottom:40px">Pide antes del ${FECHA}<br>y llega a tiempo para Reyes</p><div class="cta">Regalar Lumière</div></div></div>`,
+sr2: `<div class="ad cream" style="justify-content:space-between;padding:260px 80px 320px">
+  <div class="logo">VÉLANNE</div>
+  <p class="eyebrow">Última llamada para Reyes</p>
+  <h1 class="serif" style="font-size:130px;text-align:center">Pide antes del<br><em>${FECHA}</em></h1>
+  ${M(440)}
+  <ul class="list" style="font-size:38px">
+   <li style="border-color:#d9cfbf"><b>✓</b>Envío gratis desde la UE</li><li style="border-color:#d9cfbf"><b>✓</b>30 días para devolverlo</li><li style="border-color:#d9cfbf"><b>✓</b>Garantía de 2 años</li></ul></div>`,
 // ---------- FEED 4:5 ----------
 f1: `<div class="ad dark" style="justify-content:space-between">
   <div class="logo">VÉLANNE</div>
