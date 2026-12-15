@@ -1,0 +1,26 @@
+<!DOCTYPE html><html><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0}
+body{width:var(--w);height:var(--h);display:grid;place-items:center;overflow:hidden}
+.mono{position:relative;width:1080px;height:1080px;display:grid;place-items:center}
+.v{font-family:"Cormorant Garamond",serif;font-weight:400;font-size:620px;line-height:1;margin-top:-40px}
+svg{position:absolute;inset:0}
+.word{font-family:"Cormorant Garamond",serif;font-weight:400;letter-spacing:.34em;padding-left:.34em}
+</style></head><body><div id="r"></div>
+<script>
+const p=new URLSearchParams(location.search), k=p.get("k");
+const T={
+ dark:{bg:"radial-gradient(circle at 50% 50%,#2a1512 0%,#0d0b0a 62%)",fg:"#b8965a",led:"#ff3b2f"},
+ cream:{bg:"#f5f0e8",fg:"#111111",led:"#e2412f"},
+ gold:{bg:"#111111",fg:"#f2ebdf",led:"#b8965a"}};
+function ring(c,n=44,r=410){let s="";for(let i=0;i<n;i++){const a=i/n*2*Math.PI-Math.PI/2,x=540+r*Math.cos(a),y=540+r*Math.sin(a);
+ s+=`<circle cx="${x}" cy="${y}" r="9" fill="${c}" opacity=".55" filter="url(#b)"/><circle cx="${x}" cy="${y}" r="4.5" fill="${c}"/>`}
+ return `<svg viewBox="0 0 1080 1080"><defs><filter id="b"><feGaussianBlur stdDeviation="5"/></filter></defs>${s}</svg>`}
+const r=document.getElementById("r");
+if(k.startsWith("mono")){const t=T[k.split("-")[1]];document.documentElement.style.setProperty("--w","1080px");document.documentElement.style.setProperty("--h","1080px");
+ document.body.style.background=t.bg;r.innerHTML=`<div class="mono">${ring(t.led)}<div class="v" style="color:${t.fg}">V</div></div>`;}
+else{const dark=k==="word-dark";document.documentElement.style.setProperty("--w","2400px");document.documentElement.style.setProperty("--h","600px");
+ document.body.style.background=k==="word-transparent"?"transparent":dark?"#0d0b0a":"#f5f0e8";
+ r.innerHTML=`<div class="word" style="font-size:230px;color:${dark?"#f2ebdf":"#111"}">VÉLANNE</div>`;}
+</script></body></html>
