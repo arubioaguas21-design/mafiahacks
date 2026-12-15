@@ -104,7 +104,7 @@ Súbelos como **un solo anuncio con personalización por ubicación** (4:5 en fe
 
 ## Vídeos animados listos para subir (`/creatives/export/videos`)
 
-MP4 H.264, 1080 px, 30 fps, 13–14 s, **sin audio** (añade música en Meta: al crear el anuncio → "Añadir música", elige algo suave tipo lo-fi / ambient; las librerías de Meta tienen licencia para anuncios).
+MP4 H.264, 1080 px, 30 fps, 13–14 s. **Usa los de `videos/con-sonido/`**: llevan música original (compuesta por código en `creatives/make_audio.py`, sin derechos de terceros) con efectos sincronizados, normalizada a -16 LUFS. Si prefieres música de tendencia, sube la versión sin sonido y añade música desde la biblioteca de Meta.
 
 | Vídeo | 9:16 (Reels/Stories) | 4:5 (Feed) | Texto principal que le va |
 |---|---|---|---|
@@ -117,6 +117,7 @@ MP4 H.264, 1080 px, 30 fps, 13–14 s, **sin audio** (añade música en Meta: al
 **Regenerar** (p. ej. si cambias la fecha de Reyes o pones una foto real en `creatives/src/mask.svg`):
 ```bash
 node creatives/render-video.js                      # todos
+python3 creatives/make_audio.py && bash creatives/add_audio.sh   # añadir sonido
 FECHA="21 de diciembre" node creatives/render-video.js reyes
 ```
 
