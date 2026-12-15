@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:1080px;height:var(--H);overflow:hidden;background:#0d0b0a}
+#stage{position:relative;width:1080px;height:var(--H);overflow:hidden;font-family:Inter,sans-serif;font-weight:300;color:#f2ebdf}
+.bg{position:absolute;inset:0}
+.el{position:absolute;left:0;right:0;text-align:center;padding:0 80px;will-change:transform,opacity}
+.serif{font-family:"Cormorant Garamond",serif;font-weight:400;line-height:1.04;font-variant-numeric:lining-nums}
+em{font-style:italic;color:#b8965a}
+.logo{font-family:"Cormorant Garamond",serif;font-size:44px;letter-spacing:.34em}
+.eyebrow{font-size:24px;letter-spacing:.3em;text-transform:uppercase;color:#b8965a;font-weight:500}
+.cta{display:inline-block;border:1.5px solid currentColor;padding:26px 54px;font-size:26px;letter-spacing:.2em;text-transform:uppercase;font-weight:500}
+.pill{font-size:28px;color:#cfc5b6;letter-spacing:.03em;line-height:1.7}
+#maskWrap{position:absolute;left:50%;width:560px;margin-left:-280px}
+#maskWrap .halo{position:absolute;left:50%;top:50%;width:170%;aspect-ratio:1;transform:translate(-50%,-50%);border-radius:50%}
+#maskWrap svg{position:relative;width:100%;height:auto;display:block;filter:drop-shadow(0 40px 50px rgba(0,0,0,.45))}
+.box{position:absolute;left:50%;width:520px;margin-left:-260px;height:360px;background:linear-gradient(180deg,#1b1613,#120e0c);border:1.5px solid #b8965a}
+.box::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:40px;margin-left:-20px;background:#b8965a;opacity:.85}
+.lid{position:absolute;left:50%;width:560px;margin-left:-280px;height:90px;background:#1b1613;border:1.5px solid #b8965a;transform-origin:0% 100%}
+.lid::before{content:"";position:absolute;left:50%;top:0;bottom:0;width:40px;margin-left:-20px;background:#b8965a;opacity:.85}
+.dark-cream{color:#111}
+</style></head>
+<body><div id="stage"></div>
+<script>
+const P = new URLSearchParams(location.search);
+const V = P.get("v") || "ritual";
+const H = +(P.get("h") || 1920);
+const TALL = H > 1500;
+document.documentElement.style.setProperty("--H", H + "px");
+const S = (tall, short) => (TALL ? tall : short); // valores según formato
+const FECHA = P.get("fecha") || "23 de diciembre";
+
+// ---------- utilidades ----------
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const ease = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const ramp = (t, a, d) => ease((t - a) / d);
+const mix = (a, b, k) => a + (b - a) * k;
+function hex(c){return [1,3,5].map(i=>parseInt(c.slice(i,i+2),16))}
+function mixc(a,b,k){const A=hex(a),B=hex(b);return "rgb("+A.map((v,i)=>Math.round(mix(v,B[i],k))).join(",")+")"}
+
+// ---------- máscara ----------
+const stage = document.getElementById("stage");
+let maskWrap, dotsGlow = [], dotsCore = [], halo;
+async function loadMask(){
+  const svg = await (await fetch("mask.svg")).text();
+  maskWrap = document.createElement("div"); maskWrap.id = "maskWrap";
+  maskWrap.innerHTML = '<div class="halo"></div>' + svg;
+  halo = maskWrap.querySelector(".halo");
+  const svgEl = maskWrap.querySelector("svg");
+  svgEl.querySelectorAll("ellipse")[0].remove(); // el halo lo pintamos nosotros
+  const groups = svgEl.querySelectorAll("g");
+  dotsGlow = [...groups[0].querySelectorAll("circle")];
+  dotsCore = [...groups[1].querySelectorAll("circle")];
+  // orden de encendido: del centro hacia fuera
+  const d = (c) => Math.hypot(c.cx.baseVal.value - 150, (c.cy.baseVal.value - 195) * .8);
+  const order = dotsGlow.map((c, i) => [d(c), i]).sort((a, b) => a[0] - b[0]).map((x, k) => [x[1], k]);
+  order.forEach(([i, k]) => { dotsGlow[i].dataset.k = k / order.length; dotsCore[i].dataset.k = k / order.length; });
+}
+const COLORS = { red: ["#ff3b2f", "#ffb3a8"], nir: ["#b0102a", "#f07a8c"], blue: ["#3a6bff", "#b5c8ff"] };
+// on: 0..1 progreso de encendido · col: [colorA, colorB, k]
+function paintMask({ top, scale = 1, on = 1, glow = 1, col = ["red", "red", 0], opacity = 1, rot = 0 }) {
+  maskWrap.style.top = top + "px";
+  maskWrap.style.opacity = opacity;
+  maskWrap.style.transform = `scale(${scale}) rotate(${rot}deg)`;
+  const [a, b, k] = col;
+  const g = mixc(COLORS[a][0], COLORS[b][0], k), c = mixc(COLORS[a][1], COLORS[b][1], k);
+  dotsGlow.forEach((el) => { const o = clamp((on - el.dataset.k * .85) / .15); el.style.opacity = o; el.setAttribute("fill", g); el.setAttribute("r", 3.4); });
+  dotsCore.forEach((el) => { const o = clamp((on - el.dataset.k * .85) / .15); el.style.opacity = o; el.setAttribute("fill", c); });
+  halo.style.background = `radial-gradient(circle, ${g.replace("rgb", "rgba").replace(")", "," + (.5 * glow * on) + ")")}, rgba(0,0,0,0) 62%)`;
+}
+
+// ---------- elementos de texto ----------
+const els = {};
+function el(id, html, cls = "") { const d = document.createElement("div"); d.className = "el " + cls; d.innerHTML = html; stage.appendChild(d); els[id] = d; return d; }
+// aparece en a, desaparece en b (fundido + desplazamiento)
+function show(id, t, a, b, top, { dy = 40, d = .6 } = {}) {
+  const e = els[id]; const k = ramp(t, a, d) * (b == null ? 1 : 1 - ramp(t, b, d * .8));
+  e.style.top = top + "px"; e.style.opacity = k; e.style.transform = `translateY(${(1 - ramp(t, a, d)) * dy}px)`;
+}
+function bg(color) { const d = document.createElement("div"); d.className = "bg"; d.style.background = color; stage.appendChild(d); return d; }
+
+// ---------- vídeos ----------
+const VIDEOS = {
+  // 1 · EL RITUAL (aspiracional) — 14 s
+  ritual: {
+    dur: 14,
+    setup() {
+      this.b = bg("radial-gradient(ellipse at 50% 50%,#2a1512 0%,#0d0b0a 62%)");
+      stage.appendChild(maskWrap);
+      el("hook", `<p class="serif" style="font-size:${S(92, 78)}px">Mi momento favorito<br>del día <em>empieza así.</em></p>`);
+      el("t1", `<p class="serif" style="font-size:${S(140, 112)}px">10 minutos.</p>`);
+      el("t2", `<p class="serif" style="font-size:${S(140, 112)}px"><em>Cada noche.</em></p>`);
+      el("l1", `<p class="eyebrow">Rojo · 630 nm</p>`);
+      el("l2", `<p class="eyebrow">Infrarrojo cercano · 830 nm</p>`);
+      el("l3", `<p class="eyebrow" style="color:#8fa8ff">Azul · 415 nm</p>`);
+      el("logo", `<div class="logo">VÉLANNE</div>`);
+      el("end", `<p class="serif" style="font-size:${S(96, 80)}px">Tu cabina de estética,<br><em>en casa.</em></p>`);
+      el("trust", `<p class="pill">Envío gratis desde la UE<br>30 días de prueba · Garantía 2 años</p>`);
+      el("cta", `<span class="cta">Descubre Lumière</span>`);
+    },
+    frame(t) {
+      const mTop = S(640, 380), mid = S(560, 420);
+      // máscara: se enciende 0.4→2.6, ciclo de luces 6→10, se aleja al final
+      let col = ["red", "red", 0];
+      if (t > 6.2) col = ["red", "nir", ramp(t, 6.2, .6)];
+      if (t > 7.6) col = ["nir", "blue", ramp(t, 7.6, .6)];
+      if (t > 9.0) col = ["blue", "red", ramp(t, 9.0, .6)];
+      const endK = ramp(t, 10.2, .9);
+      paintMask({ top: mix(mTop, S(520, 300), endK), scale: mix(1, S(.78, .62), endK) * mix(.96, 1, ramp(t, 0, 3)), on: ramp(t, .3, 2.6), glow: 1 + .15 * Math.sin(t * 3), col });
+      show("hook", t, .2, 2.8, S(300, 120));
+      show("t1", t, 3.1, 5.6, S(290, 110));
+      show("t2", t, 3.8, 5.6, S(1360, 1150));
+      show("l1", t, 6.0, 7.4, S(1360, 1180), { dy: 20 });
+      show("l2", t, 7.4, 8.8, S(1360, 1180), { dy: 20 });
+      show("l3", t, 8.8, 10.0, S(1360, 1180), { dy: 20 });
+      show("logo", t, 10.3, null, S(270, 90));
+      show("end", t, 10.6, null, S(1150, 860));
+      show("trust", t, 11.3, null, S(1390, 1060));
+      show("cta", t, 11.9, null, S(1520, 1180));
+    },
+  },
+  // 2 · HICE CUENTAS (ahorro) — 14 s
+  cuentas: {
+    dur: 14,
+    setup() {
+      this.b = bg("linear-gradient(180deg,#fbf9f5,#efe7da)");
+      this.d = bg("radial-gradient(ellipse at 50% 50%,#2a1512 0%,#0d0b0a 62%)");
+      stage.appendChild(maskWrap);
+      el("hook", `<p class="serif dark-cream" style="font-size:${S(88, 74)}px">Pagaba <em>80 €</em><br>por cada sesión de LED<br>en cabina…</p>`);
+      el("count", ``, "dark-cream");
+      el("sub", `<p class="dark-cream" style="font-size:34px;color:#6e665c">una sesión al mes · durante un año</p>`);
+      el("turn", `<p class="serif" style="font-size:${S(110, 92)}px">…hasta que<br><em>hice cuentas.</em></p>`);
+      el("price", `<p class="eyebrow">Máscara LED Lumière</p><p class="serif" style="font-size:${S(150, 120)}px;margin-top:14px">129 €</p><p style="font-size:32px;color:#cfc5b6;margin-top:6px">pago único · en casa · cada noche</p>`);
+      el("logo", `<div class="logo">VÉLANNE</div>`);
+      el("trust", `<p class="pill">Y si no te convence,<br>tienes <em>30 días</em> para devolverla.</p>`);
+      el("cta", `<span class="cta">Elegir mi pack</span>`);
+    },
+    frame(t) {
+      this.d.style.opacity = ramp(t, 5.2, .7);
+      show("hook", t, .2, 5.0, S(380, 170));
+      const n = Math.round(mix(80, 960, ramp(t, 2.2, 2.2)));
+      els.count.innerHTML = `<p class="serif" style="font-size:${S(230, 180)}px;color:#111">${n.toLocaleString("es-ES")} €</p>`;
+      show("count", t, 1.9, 5.0, S(820, 600));
+      show("sub", t, 2.6, 5.0, S(1110, 830));
+      show("turn", t, 5.6, 7.6, S(320, 150));
+      const mk = ramp(t, 5.8, 1.2);
+      paintMask({ top: S(620, 330), scale: S(.9, .7), on: ramp(t, 6.0, 1.6), opacity: mk, glow: 1 + .15 * Math.sin(t * 3) });
+      show("price", t, 8.0, null, S(270, 70));
+      show("trust", t, 9.6, null, S(1330, 1010));
+      show("logo", t, 11.0, null, S(1530, 1215));
+      show("cta", t, 10.6, null, S(1500, 1180));
+      els.logo.style.opacity = 0; // el logo aparece arriba en el precio
+    },
+  },
+  // 3 · REYES (regalo) — 13 s
+  reyes: {
+    dur: 13,
+    setup() {
+      this.b = bg("radial-gradient(ellipse at 50% 55%,#2a1512 0%,#0d0b0a 62%)");
+      stage.appendChild(maskWrap);
+      this.box = document.createElement("div"); this.box.className = "box"; stage.appendChild(this.box);
+      this.lid = document.createElement("div"); this.lid.className = "lid"; stage.appendChild(this.lid);
+      el("hook", `<p class="eyebrow">Ideas para Reyes</p><p class="serif" style="font-size:${S(96, 80)}px;margin-top:18px">¿Buscas un regalo<br>que no acabe<br><em>en un cajón?</em></p>`);
+      el("t1", `<p class="serif" style="font-size:${S(104, 86)}px">El regalo que va a usar<br><em>cada noche.</em></p>`);
+      el("logo", `<div class="logo">VÉLANNE</div>`);
+      el("date", `<p class="eyebrow">Pide antes del ${FECHA}</p><p style="font-size:32px;color:#cfc5b6;margin-top:14px">y llega a tiempo para Reyes</p>`);
+      el("trust", `<p class="pill">Envío gratis · 30 días para devolverlo<br>Garantía 2 años</p>`);
+      el("cta", `<span class="cta">Regalar Lumière</span>`);
+    },
+    frame(t) {
+      const boxTop = S(1060, 800);
+      const bo = 1 - ramp(t, 5.4, .8);
+      this.box.style.top = boxTop + "px"; this.box.style.opacity = ramp(t, .2, .6) * bo;
+      // la tapa se abre 2.8→3.8
+      const lk = ramp(t, 2.8, 1.0);
+      this.lid.style.top = (boxTop - 90) + "px";
+      this.lid.style.opacity = ramp(t, .2, .6) * (1 - ramp(t, 3.4, .6));
+      this.lid.style.transform = `translate(${lk * -120}px, ${lk * -200}px) rotate(${lk * -35}deg)`;
+      // la máscara sube desde la caja y se enciende
+      const up = ramp(t, 3.2, 1.6);
+      paintMask({ top: mix(boxTop + 40, S(560, 200), up), scale: mix(.55, S(.95, .66), up), opacity: ramp(t, 3.1, .4), on: ramp(t, 3.6, 1.8), glow: 1 + .15 * Math.sin(t * 3) });
+      show("hook", t, .3, 2.9, S(300, 110));
+      show("t1", t, 5.0, null, S(1250, 830));
+      show("logo", t, 5.0, null, S(280, 90));
+      show("date", t, 7.2, null, S(1530, 1040), { dy: 20 });
+      els.t1.style.top = mix(S(1250, 830), S(1180, 830), ramp(t, 7.2, .6)) + "px";
+      show("trust", t, 8.6, 10.4, S(1640, 1180), { dy: 20 });
+      show("cta", t, 10.6, null, S(1650, 1185), { dy: 20 });
+    },
+  },
+};
+
+window.ready = (async () => {
+  await loadMask();
+  await document.fonts.ready;
+  const vid = VIDEOS[V];
+  vid.setup();
+  window.render = (t) => vid.frame(t);
+  window.DURATION = vid.dur;
+  render(0);
+})();
+</script>
+</body></html>

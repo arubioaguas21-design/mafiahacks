@@ -99,3 +99,25 @@ Súbelos como **un solo anuncio con personalización por ubicación** (4:5 en fe
 - **No te dirijas a defectos del usuario** ("¿Tienes arrugas?"). Habla del ritual, no del problema.
 - **No uses reseñas o testimonios inventados.** Usa solo los de clientes reales (con su permiso).
 - Pon en la landing que es un dispositivo cosmético (ya está incluido).
+
+---
+
+## Vídeos animados listos para subir (`/creatives/export/videos`)
+
+MP4 H.264, 1080 px, 30 fps, 13–14 s, **sin audio** (añade música en Meta: al crear el anuncio → "Añadir música", elige algo suave tipo lo-fi / ambient; las librerías de Meta tienen licencia para anuncios).
+
+| Vídeo | 9:16 (Reels/Stories) | 4:5 (Feed) | Texto principal que le va |
+|---|---|---|---|
+| **El ritual** — los LED se encienden, ciclo rojo → infrarrojo → azul | `video-ritual-9x16.mp4` | `video-ritual-4x5.mp4` | A — Aspiracional |
+| **Hice cuentas** — contador 80 € → 960 €/año vs 129 € | `video-cuentas-9x16.mp4` | `video-cuentas-4x5.mp4` | B — Ahorro |
+| **Reyes** — caja de regalo que se abre y sale la máscara | `video-reyes-9x16.mp4` | `video-reyes-4x5.mp4` | Ver `REYES.md` (A o D) |
+
+**Cómo subirlos:** un anuncio por vídeo → "Personalizar contenido por ubicación" → 4:5 para Feed y 9:16 para Stories/Reels.
+
+**Regenerar** (p. ej. si cambias la fecha de Reyes o pones una foto real en `creatives/src/mask.svg`):
+```bash
+node creatives/render-video.js                      # todos
+FECHA="21 de diciembre" node creatives/render-video.js reyes
+```
+
+> Estos vídeos son animaciones. Cuando tengas la muestra, graba los guiones UGC de arriba: un vídeo real de una persona usándola suele convertir mejor.
